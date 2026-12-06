@@ -286,7 +286,7 @@ def api_key_available() -> bool:
     """True if a Claude API key is set (Streamlit secrets in the cloud, or .env locally)."""
     try:
         if "ANTHROPIC_API_KEY" in st.secrets:
-            os.environ.setdefault("ANTHROPIC_API_KEY", st.secrets["ANTHROPIC_API_KEY"])
+            os.environ["ANTHROPIC_API_KEY"] = st.secrets["ANTHROPIC_API_KEY"]   # overwrite: a rotated key applies without a reboot
     except Exception:
         pass                     # no secrets file locally: fine
     if not os.getenv("ANTHROPIC_API_KEY"):
