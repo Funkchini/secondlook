@@ -6,6 +6,10 @@ A Group 3 Capstone Project for Uplift Code Camp, Python for Data and AI (Batch 3
 
 **Live app:** [secondlook.streamlit.app](https://secondlook.streamlit.app) · **Written summary:** [docs/SecondLook - Summary.pdf](docs/SecondLook%20-%20Summary.pdf)
 
+## 60-second demo
+
+https://github.com/user-attachments/assets/9c68f096-8d0f-46c2-a221-67a8840fb5a6
+
 ## Problem
 
 About half of Filipino adults have no formal financial account, and thin credit files get many of them declined with no explanation.
