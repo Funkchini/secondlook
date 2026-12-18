@@ -51,7 +51,7 @@ def show_work(r: dict):
 
 
 st.title("AI Analyst")
-st.caption("Ask a question about the test portfolio, the borrower personas" + (" or the fairness audit" if is_manager() else "")
+st.caption("Ask a question about the test portfolio" + (", the borrower personas or the fairness audit" if is_manager() else " or the borrower personas")
            + ". Claude writes SQL on a read-only copy of the data and calls SecondLook's own tools (SHAP reasons, path to "
            "approval" + (", fairness audit" if is_manager() else "") + "). "
            "Every answer shows the exact queries and tool calls behind it" + (", and what it cost." if is_manager() else "."))
