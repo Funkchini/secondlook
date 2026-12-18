@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 import os
 import sys
+import threading
+from datetime import date
 from pathlib import Path
 
 import numpy as np
@@ -285,14 +287,47 @@ def path_for(sid: int) -> dict:
 def api_key_available() -> bool:
     """True if a Claude API key is set (Streamlit secrets in the cloud, or .env locally)."""
     try:
-        if "ANTHROPIC_API_KEY" in st.secrets:
-            os.environ["ANTHROPIC_API_KEY"] = st.secrets["ANTHROPIC_API_KEY"]   # overwrite: a rotated key applies without a reboot
+        key = st.secrets.get("ANTHROPIC_API_KEY")
+        if key:
+            os.environ["ANTHROPIC_API_KEY"] = key              # a rotated key applies without a reboot
+        else:
+            os.environ.pop("ANTHROPIC_API_KEY", None)          # removed from Secrets: stop using it at once
     except Exception:
         pass                     # no secrets file locally: fine
     if not os.getenv("ANTHROPIC_API_KEY"):
         from dotenv import load_dotenv
         load_dotenv(ROOT / ".env")
     return bool(os.getenv("ANTHROPIC_API_KEY"))
+
+
+# One daily AI budget for the public demo, shared by every visitor (a page reload can't reset it).
+# shortcut: kept in memory, so it restarts with the app and isn't shared across replicas; the key's spend limit in
+# the Anthropic Console is the hard cap. Move it to a database for real use.
+DAILY_AI_BUDGET_USD = 1.00
+
+
+@st.cache_resource
+def _ai_spend() -> dict:
+    return {"day": "", "usd": 0.0, "lock": threading.Lock()}
+
+
+def ai_budget_left() -> bool:
+    s = _ai_spend()
+    with s["lock"]:
+        if s["day"] != date.today().isoformat():
+            s["day"], s["usd"] = date.today().isoformat(), 0.0
+        return s["usd"] < DAILY_AI_BUDGET_USD
+
+
+def record_ai_spend(usd: float):
+    s = _ai_spend()
+    ai_budget_left()                                           # starts a new day's total if needed
+    with s["lock"]:
+        s["usd"] += float(usd or 0)
+
+
+AI_BUDGET_MESSAGE = ("Today's AI budget for this public demo is used up. Pre-drafted letters and everything else still work; "
+                     "live AI features return tomorrow.")
 
 
 def decision_badge(decision: str) -> str:

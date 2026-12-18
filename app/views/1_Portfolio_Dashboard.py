@@ -34,6 +34,11 @@ declined = pd_hat >= cutoff + 0.05
 curve = M.profit_curve(y, pd_hat, amount, assumptions)
 profit_now = M.profit_curve(y, pd_hat, amount, assumptions, cutoffs=[cutoff])["profit"].iloc[0]
 profit_all = M.approve_all_profit(y, amount, assumptions)
+
+
+def vs_all(profit: float) -> str:
+    """Change vs approving everyone, over |that profit|, so the sign stays right when approving everyone loses money."""
+    return f"{(profit - profit_all) / abs(profit_all):+.1%}" if profit_all else "n/a"
 best = curve.loc[curve["profit"].idxmax()]
 
 tab_overview, tab_personas = st.tabs(["Overview", "Personas"])
@@ -44,12 +49,12 @@ with tab_overview:
     k1.metric("Approved", f"{approved.mean():.1%}", help="PD below the cutoff")
     k2.metric("Under review", f"{band.mean():.1%}", help="PD within 5 points above the cutoff: SecondLook's borderline group")
     k3.metric("Default rate of approved", f"{y[approved].mean():.2%}", delta=f"{(y[approved].mean() - y.mean()) * 100:+.2f} pts vs approve all", delta_color="inverse")
-    k4.metric("Profit vs approving everyone", f"{profit_now / profit_all - 1:+.1%}")
+    k4.metric("Profit vs approving everyone", vs_all(profit_now))
     k5.metric("Not approved, would repay", f"{1 - y[~approved].mean():.0%}", help="Share of applicants above the cutoff who actually repaid")
 
     if abs(cutoff - best["cutoff"]) > 0.005:
         st.caption(f"With these assumptions, the most profitable cutoff is **{best['cutoff']:.2f}** "
-                   f"({best['profit'] / profit_all - 1:+.1%} vs approving everyone).")
+                   f"({vs_all(best['profit'])} vs approving everyone).")
 
     # ---------------------------------------------------------------- charts row 1
     c1, c2 = st.columns(2)

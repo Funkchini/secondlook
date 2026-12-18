@@ -170,7 +170,21 @@ def check_sql(query: str) -> str | None:
     return None
 
 
-def run_sql(query: str, db_path: Path = DB_PATH, max_rows: int = MAX_ROWS) -> str:
+# Hidden from the loan officer view: protected attributes and the fairness audit are manager data
+OFFICER_HIDDEN_TABLES = {"fairness", "fairness_gaps"}
+OFFICER_HIDDEN_COLUMNS = {("portfolio", "gender"), ("portfolio", "age"), ("portfolio", "age_band")}
+OFFICER_NOTE = ("\n\nThis user is a loan officer. Gender, age, age band and the fairness audit are not available in their "
+                "view (the tools refuse them). If asked, say that data is in the manager view, and never estimate it.")
+MAX_SQL_VALUE_BYTES = 1_000_000
+
+
+def _officer_guard(action, table, column, *_):
+    if action == sqlite3.SQLITE_READ and (table in OFFICER_HIDDEN_TABLES or (table, column) in OFFICER_HIDDEN_COLUMNS):
+        return sqlite3.SQLITE_DENY
+    return sqlite3.SQLITE_OK
+
+
+def run_sql(query: str, db_path: Path = DB_PATH, max_rows: int = MAX_ROWS, officer: bool = False) -> str:
     """Run one SELECT read-only. Returns CSV text, or an error/refusal as text (so Claude can fix its query)."""
     refusal = check_sql(query)
     if refusal:
@@ -178,6 +192,9 @@ def run_sql(query: str, db_path: Path = DB_PATH, max_rows: int = MAX_ROWS) -> st
     con = sqlite3.connect(f"file:{Path(db_path).as_posix()}?mode=ro", uri=True)   # the file itself is opened read-only
     deadline = time.time() + SQL_TIMEOUT_S
     con.set_progress_handler(lambda: int(time.time() > deadline), 10_000)         # abort runaway queries
+    con.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, MAX_SQL_VALUE_BYTES)                  # one huge value (randomblob) can't eat memory
+    if officer:
+        con.set_authorizer(_officer_guard)
     try:
         cur = con.execute(_SQL_COMMENT.sub(" ", query).strip().rstrip(";"))
         cols = [d[0] for d in cur.description]
@@ -283,17 +300,19 @@ class Toolbox:
                          "age gap (ages 20-29 fell below the four-fifths line) because the model overstated young applicants' risk."),
         })
 
-    def run(self, name: str, args: dict) -> tuple[str, bool]:
-        """Run one tool. Returns (result text, is_error)."""
+    def run(self, name: str, args: dict, officer: bool = False) -> tuple[str, bool]:
+        """Run one tool. Returns (result text, is_error). officer=True hides manager data (see OFFICER_HIDDEN_*)."""
         try:
             if name == "run_sql":
-                out = run_sql(args.get("query", ""), self.db_path)
+                out = run_sql(args.get("query", ""), self.db_path, officer=officer)
                 return out, out.startswith(("Refused", "SQL error"))
             if name == "explain_applicant":
                 return self.explain_applicant(args["applicant_id"]), False
             if name == "path_to_approval":
                 return self.path_to_approval(args["applicant_id"]), False
             if name == "fairness_summary":
+                if officer:
+                    return "Not available in the loan officer view: the fairness audit is manager data.", True
                 return self.fairness_summary(args["group"]), False
             return f"Unknown tool {name!r}.", True
         except Exception as e:                    # any tool failure goes back to Claude as text
@@ -360,7 +379,7 @@ def _text(content) -> str:
 
 
 def run_agent(question: str, client, toolbox: Toolbox | None = None, history: list[dict] | None = None,
-              max_tool_calls: int = MAX_TOOL_CALLS) -> AgentResult:
+              max_tool_calls: int = MAX_TOOL_CALLS, officer: bool = False) -> AgentResult:
     """Answer one question. `history` is earlier [{"role": "user"|"assistant", "content": text}] turns, so follow-up
     questions work; only final answer text is kept from earlier turns."""
     toolbox = toolbox or Toolbox()
@@ -368,7 +387,8 @@ def run_agent(question: str, client, toolbox: Toolbox | None = None, history: li
     messages = [*(history or []), {"role": "user", "content": question}]
     res = AgentResult(answer="")
     while True:
-        response = client.messages.create(model=MODEL, max_tokens=8000, system=SYSTEM, tools=TOOLS, messages=messages,
+        response = client.messages.create(model=MODEL, max_tokens=8000, system=SYSTEM + (OFFICER_NOTE if officer else ""),
+                                          tools=TOOLS, messages=messages,
                                           output_config={"effort": EFFORT})
         res.api_calls += 1
         res.input_tokens += response.usage.input_tokens
@@ -392,7 +412,7 @@ def run_agent(question: str, client, toolbox: Toolbox | None = None, history: li
                 out, err = (f"Tool-call limit reached ({max_tool_calls}). Do not call more tools: answer now from the "
                             "results you already have, and say if they are incomplete."), True
             else:
-                out, err = toolbox.run(b.name, b.input)
+                out, err = toolbox.run(b.name, b.input, officer)
                 res.steps.append({"tool": b.name, "input": b.input, "result": out, "is_error": err})
             results.append({"type": "tool_result", "tool_use_id": b.id, "content": out, "is_error": err})
         messages.append({"role": "user", "content": results})

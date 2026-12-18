@@ -166,3 +166,27 @@ def test_recorded_followups_do_not_correct_earlier_answers():
     assert not hits, hits
     exp, last = followup_expected(), RUNS["followup"][-1]["answer"]
     assert exp["persona"].lower() in last.lower() and str(exp["rate"]) in last
+
+
+# ---------------------------------------------------------------- audit fixes
+def test_one_huge_sql_value_is_refused():
+    assert "too big" in A.run_sql("SELECT length(randomblob(200000000)) AS n")
+
+
+def test_officer_view_hides_manager_data():
+    assert "prohibited" in A.run_sql("SELECT gender, COUNT(*) FROM portfolio GROUP BY gender", officer=True)
+    assert "prohibited" in A.run_sql("SELECT age_band, AVG(pd) FROM portfolio GROUP BY age_band", officer=True)
+    assert "prohibited" in A.run_sql("SELECT * FROM fairness_gaps", officer=True)
+    assert A.run_sql("SELECT COUNT(*) AS n FROM portfolio WHERE decision = 'decline'", officer=True).splitlines()[1] == "4652"
+    assert "female" in A.run_sql("SELECT gender, COUNT(*) AS n FROM portfolio GROUP BY gender")       # managers still see it
+    out, err = A.Toolbox().run("fairness_summary", {"group": "gender"}, officer=True)
+    assert err and "manager" in out
+
+
+def test_officer_questions_tell_claude_why_data_is_missing():
+    client = FakeClient([([NS(type="text", text="That is in the manager view.")], "end_turn")])
+    A.run_agent("Approval rate by gender?", client, officer=True)
+    assert client.requests[0]["system"].endswith(A.OFFICER_NOTE)
+    client = FakeClient([([NS(type="text", text="ok")], "end_turn")])
+    A.run_agent("Approval rate by gender?", client)
+    assert client.requests[0]["system"] == A.SYSTEM

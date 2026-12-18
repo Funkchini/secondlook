@@ -3,7 +3,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from lib import (BRAND, DECISION_STYLE, LINE, L, P, api_key_available, is_manager, decision_badge, explain_applicant, footer, load_applicants,
+from lib import (AI_BUDGET_MESSAGE, BRAND, DECISION_STYLE, LINE, L, P, ai_budget_left, api_key_available, is_manager, record_ai_spend, decision_badge, explain_applicant, footer, load_applicants,
                  load_audits, load_letters, load_model, money, page_setup, path_for, score_applicants)
 
 page_setup("Applicant Review")
@@ -129,15 +129,19 @@ letter = letters.get(key) or st.session_state.get(f"letter_{key}")
 
 if letter is None:
     st.write("No letter drafted yet for this applicant.")
-    if api_key_available():
+    if api_key_available() and not ai_budget_left():
+        st.info(AI_BUDGET_MESSAGE)
+    elif api_key_available():
         if st.button("Draft letter with Claude", type="primary"):
             with st.spinner("Claude is drafting the letter..."):
                 try:
                     letter = L.generate_letter(li, use_cache=False)
+                    record_ai_spend(letter["cost_usd"])
                     st.session_state[f"letter_{key}"] = letter
                     try:
                         from secondlook.letter_audit import audit_letter
                         st.session_state[f"audit_{key}"] = {k: v for k, v in audit_letter(letter, use_cache=False).items() if k != "raw"}
+                        record_ai_spend(st.session_state[f"audit_{key}"]["cost_usd"])
                     except Exception as e:  # the letter is still shown; only the audit is missing
                         st.session_state[f"audit_{key}"] = {"error": str(e)}
                     st.rerun()

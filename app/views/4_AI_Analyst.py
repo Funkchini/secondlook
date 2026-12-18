@@ -3,7 +3,7 @@ import json
 
 import streamlit as st
 
-from lib import api_key_available, is_manager, logo, footer, load_applicants, load_model, page_setup
+from lib import AI_BUDGET_MESSAGE, ai_budget_left, api_key_available, is_manager, logo, record_ai_spend, footer, load_applicants, load_model, page_setup
 from secondlook import agent as A
 
 page_setup("AI Analyst")
@@ -18,6 +18,7 @@ EXAMPLES = [
     "Is the gap in approval rates between young and older repayers statistically real?",
     "For demo applicant 209138, what is the smallest loan change that would get them approved?",
 ]
+OFFICER_EXAMPLE = "What share of declined applicants have a path to approval?"   # replaces the fairness one: manager data
 
 
 @st.cache_resource(show_spinner=False)
@@ -50,8 +51,9 @@ def show_work(r: dict):
 
 
 st.title("AI Analyst")
-st.caption("Ask a question about the test portfolio, the borrower personas or the fairness audit. Claude writes SQL on a "
-           "read-only copy of the data and calls SecondLook's own tools (SHAP reasons, path to approval, fairness audit). "
+st.caption("Ask a question about the test portfolio, the borrower personas" + (" or the fairness audit" if is_manager() else "")
+           + ". Claude writes SQL on a read-only copy of the data and calls SecondLook's own tools (SHAP reasons, path to "
+           "approval" + (", fairness audit" if is_manager() else "") + "). "
            "Every answer shows the exact queries and tool calls behind it" + (", and what it cost." if is_manager() else "."))
 
 chat = st.session_state.setdefault("analyst_chat", [])
@@ -93,18 +95,22 @@ elif off_topic:
     st.warning(f"Off-topic message {off_topic} of {MAX_OFF_TOPIC}. Please stick to questions about the portfolio, personas, "
                "fairness audit or demo applicants. " + ("The next off-topic message closes the chat for this session."
                                                         if left == 0 else f"{left} more allowed."))
+budget_ok = ai_budget_left()
+if has_key and not budget_ok:
+    st.warning(AI_BUDGET_MESSAGE)
 if has_key and asked >= MAX_QUESTIONS and not locked:
     st.warning(f"You've used all {MAX_QUESTIONS} questions for this session. This limit protects the public demo's API key.")
 
 question = None
-if has_key and asked < MAX_QUESTIONS and not locked:
+if has_key and budget_ok and asked < MAX_QUESTIONS and not locked:
+    examples = EXAMPLES if is_manager() else [OFFICER_EXAMPLE if "statistically real" in e else e for e in EXAMPLES]
     if not chat:
         st.markdown("**Try one of these:**")
-        cols = st.columns(len(EXAMPLES))
-        for c, ex in zip(cols, EXAMPLES):
+        cols = st.columns(len(examples))
+        for c, ex in zip(cols, examples):
             if c.button(ex, use_container_width=True):
                 question = ex
-    typed = st.chat_input("Ask about approvals, defaults, personas or fairness...")
+    typed = st.chat_input("Ask about approvals, defaults, personas" + (" or fairness..." if is_manager() else " or applicants..."))
     question = typed or question
 
 problem = A.check_question(question) if question else None
@@ -129,7 +135,8 @@ if question:
         with st.spinner("Querying the portfolio..."):
             from secondlook.letters import _client
             try:
-                r = A.run_agent(question, _client(), toolbox(), history=history).to_dict()
+                r = A.run_agent(question, _client(), toolbox(), history=history, officer=not is_manager()).to_dict()
+                record_ai_spend(r["cost_usd"])
             except Exception as e:                                   # API down, key revoked, etc.
                 r = None
                 st.error(f"The AI Analyst couldn't answer: {e}")

@@ -136,7 +136,7 @@ streamlit run app/Home.py
 
 Two toggles sit at the top right of every page:
 
-- **Manager view.** Off (the default) is the **loan officer** view: Home, Applicant Review and the AI Analyst. On adds the Portfolio Dashboard and the Model Card (the data behind the model, its sources and the fairness audit) and shows what the AI costs: tokens and dollars per letter, audit and AI Analyst answer. The split is for data compliance: officers get the answers they need without the underlying data and usage figures. Pages outside a view can't be opened by URL either. It's a demo switch, not a login: anyone can turn it on.
+- **Manager view.** Off (the default) is the **loan officer** view: Home, Applicant Review and the AI Analyst. On adds the Portfolio Dashboard and the Model Card (the data behind the model, its sources and the fairness audit) and shows what the AI costs: tokens and dollars per letter, audit and AI Analyst answer. It shows how need-to-know access would work: officers get the answers they need, and in their view the AI Analyst can't read gender, age or the fairness audit (SQLite refuses those columns and tables). Pages outside a view can't be opened by URL either. It's a demo switch, not a login: anyone can turn it on.
 - **Night mode** (lightbulb). A dark navy version of the brand, with a lightened logo. Streamlit can't switch its own theme from code, so night mode is an extra style sheet in `app/lib.py`; it resets on a browser refresh.
 
 | Page | What it shows |
@@ -145,7 +145,7 @@ Two toggles sit at the top right of every page:
 | **Portfolio Dashboard** | Overview tab: risk distribution, live cutoff and profit simulator, calibration, approvals vs score-only, thin-file results. Personas tab: five K-Means borrower personas among the not-approved, with a PCA map, profiles and how each can be helped |
 | **Applicant Review** | One applicant: PD, decision, SHAP reasons, re-scored path to approval (borrow less or a longer term), Claude letter that offers those terms (pre-drafted, or drafted live with an API key), independent audit of the letter (claims vs the model's reasons, tone), officer decision |
 | **Model Card** | Model details, metrics, SHAP importance, fairness audit (gender, age, thin file, with bootstrap intervals, the retrain-without-sensitive-features experiment and the decision), intended use and limitations |
-| **AI Analyst** | Ask portfolio questions in plain English. Claude Haiku 5.5 writes SQL on a read-only database and calls SecondLook's own tools (SHAP reasons, path to approval, fairness audit); every answer shows its queries, tool calls and cost. Off-topic messages get a fixed reply (2 allowed with a warning, the third closes the chat); 10 questions per session |
+| **AI Analyst** | Ask portfolio questions in plain English. Claude Haiku 5.5 writes SQL on a read-only database and calls SecondLook's own tools (SHAP reasons, path to approval, fairness audit); every answer shows its queries, tool calls and cost. Off-topic messages get a fixed reply (2 allowed with a warning, the third closes the chat); 10 questions per session, and a daily AI budget shared by all visitors (also covers live letters) that a page reload can't reset |
 
 Live letter drafting and the AI Analyst need `ANTHROPIC_API_KEY` in `.env` (locally) or in the app's secrets (cloud). Without a key, everything else works and pre-drafted letters are shown.
 
@@ -166,7 +166,7 @@ To rebuild the bundle after retraining (needs the full pipeline): `cd src && pyt
 pytest tests/
 ```
 
-110 tests: letter guardrail rules (19), letter audit (10, replaying saved Claude answers for one real and four deliberately broken letters), AI Analyst (24: SQL safety, the agent loop with a scripted client, off-topic handling, follow-up sources, and the ten test questions, scope probes and a follow-up conversation graded from recorded runs), value formatting (17), path to approval (6), fairness metrics (5), personas (5) and app smoke tests that run every page, the cutoff slider, the cached letters and their audits, the fairness audit, the Personas tab, the AI Analyst's question and off-topic limits, which pages each view can open, that AI costs show in the manager view only, and night mode (24). No API calls.
+115 tests: letter guardrail rules (19), letter audit (10, replaying saved Claude answers for one real and four deliberately broken letters), AI Analyst (27: SQL safety including oversized values, what the officer view can't read, the agent loop with a scripted client, off-topic handling, follow-up sources, and the ten test questions, scope probes and a follow-up conversation graded from recorded runs), value formatting (17), path to approval (6), fairness metrics (5), personas (5) and app smoke tests that run every page, the cutoff slider, the cached letters and their audits, the fairness audit, the Personas tab, the AI Analyst's question and off-topic limits, which pages each view can open, that AI costs show in the manager view only, night mode, the profit tile's sign and the daily AI budget (26). No API calls.
 
 ## Limitations
 

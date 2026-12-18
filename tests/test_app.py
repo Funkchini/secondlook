@@ -127,3 +127,25 @@ def test_ai_cost_is_shown_to_managers_only(page, manager):
         assert ("Spent this session" in captions) == manager
     else:
         assert ("$" in captions) == manager, "letter or audit cost shown to the wrong view"
+
+
+def test_profit_tile_keeps_its_sign_when_approving_everyone_loses_money():
+    at = AppTest.from_file(str(APP / "views/1_Portfolio_Dashboard.py"), default_timeout=180).run()
+    at.sidebar.slider[1].set_value(5).run()          # profit on a repaid loan: 5%
+    at.sidebar.slider[2].set_value(90).run()         # loss on a default: 90% (approving everyone now loses money)
+    tile = next(m for m in at.metric if m.label == "Profit vs approving everyone")
+    assert tile.value.startswith("+"), tile.value
+
+
+def test_daily_ai_budget_closes_the_analyst_for_every_session():
+    import lib
+    spend = lib._ai_spend()
+    try:
+        lib.record_ai_spend(lib.DAILY_AI_BUDGET_USD)               # use up today's budget
+        at = AppTest.from_file(str(APP / "views/4_AI_Analyst.py"), default_timeout=180).run()   # a fresh session
+        assert not at.exception
+        assert len(at.chat_input) == 0, "chat still open after the daily budget ran out"
+        if not at.info:                                          # with an API key, the budget message shows
+            assert any("AI budget" in w.value for w in at.warning)
+    finally:
+        spend["usd"] = 0.0
