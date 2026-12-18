@@ -108,7 +108,9 @@ LETTER_SKIP = {"REGION_POPULATION_RELATIVE", "WEEKDAY_APPR_PROCESS_START", "HOUR
                "PREV_AVG_AMT_APPLIED", "POS_N_MONTHS", "CC_N_MONTHS", "INST_N_PAYMENTS", "N_DOCUMENTS",
                "TOTALAREA_MODE", "FONDKAPREMONT_MODE", "HOUSETYPE_MODE", "WALLSMATERIAL_MODE", "EMERGENCYSTATE_MODE",
                # job and employer: coded categories ("Industry: type 4") and, as a stated reason, easy to read as unfair
-               "OCCUPATION_TYPE", "ORGANIZATION_TYPE"}
+               "OCCUPATION_TYPE", "ORGANIZATION_TYPE",
+               # income type: its "Pensioner" value stands in for age
+               "NAME_INCOME_TYPE"}
 
 
 def _letter_friendly(feature: str) -> bool:
@@ -158,7 +160,7 @@ def build_letter_input(applicant_id: int, explanation: dict, raw_row, cutoff: fl
 # Guardrails
 # ---------------------------------------------------------------------------
 JARGON = re.compile(r"\b(shap|log[- ]odds|algorithm|probability of default|PD|cut-?off|threshold of|machine learning)\b", re.I)
-SENSITIVE_WORDS = re.compile(r"\b(age|aged|young|old(er)?|gender|male|female|married|marital|single|divorced|widow(ed)?|children|child|family status|pregnan\w*)\b", re.I)
+SENSITIVE_WORDS = re.compile(r"\b(age|aged|young|old(er)?|gender|male|female|married|marital|single|divorced|widow(ed)?|children|child|family status|pregnan\w*|pension(er)?s?|retire(d|ment|e)?)\b", re.I)
 POSITIVE_FOR_DECLINE = re.compile(r"\b(congratulat\w*|pleased to approve|has been approved|you('re| are) approved)\b", re.I)
 # Comparisons the fact sheet never states (e.g. "longer than your past loans") - invented reasoning
 COMPARISON = re.compile(r"\b((longer|shorter|higher|lower|larger|smaller|bigger|greater)( \w+)? than|similar to|at (this|the same) level"

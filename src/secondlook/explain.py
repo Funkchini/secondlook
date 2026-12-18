@@ -84,7 +84,9 @@ ACTIONABLE = {"AMT_CREDIT", "AMT_ANNUITY", "AMT_GOODS_PRICE", "CREDIT_TERM", "CR
 
 # Personal characteristics that must never be suggested as something to change,
 # and that a decision letter should not cite as a reason.
-SENSITIVE = {"AGE_YEARS", "NAME_FAMILY_STATUS", "CNT_CHILDREN", "CNT_FAM_MEMBERS", "CODE_GENDER", "EMPLOYED_TO_AGE"}
+# DAYS_EMPLOYED_ANOM ("not currently employed") is 99.96% pensioners in this data, so it stands in for age
+SENSITIVE = {"AGE_YEARS", "NAME_FAMILY_STATUS", "CNT_CHILDREN", "CNT_FAM_MEMBERS", "CODE_GENDER", "EMPLOYED_TO_AGE",
+             "DAYS_EMPLOYED_ANOM"}
 
 
 def category_of(feature: str) -> str:

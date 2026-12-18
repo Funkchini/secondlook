@@ -39,6 +39,8 @@ def test_clean_letter_passes():
     ("Your SHAP values were high.", True),
     ("A SecondLook review was done.", True),                             # internal tool name
     ("We are happy to take a second look if you ask.", False),           # ordinary phrase
+    ("As a pensioner, your income is fixed.", True),                     # retirement stands in for age
+    ("Since you are retired, repayment may be harder.", True),
 ])
 def test_guardrails(text, should_flag):
     issues = check_letter(make_letter(text), make_input())
@@ -91,3 +93,10 @@ def test_no_offer_of_other_terms_without_a_path():
         assert any("no change to the loan would be approved" in i for i in issues), text
     # the under-review wording about adjusting terms is still allowed
     assert check_letter(make_letter("They may contact you about adjusting the loan terms."), make_input("under_review")) == []
+
+
+def test_age_stand_ins_never_reach_a_letter():
+    from secondlook.letters import SENSITIVE, _letter_friendly
+    assert "DAYS_EMPLOYED_ANOM" in SENSITIVE                       # 'not currently employed' is 99.96% pensioners
+    assert not _letter_friendly("DAYS_EMPLOYED_ANOM") and not _letter_friendly("NAME_INCOME_TYPE")
+    assert _letter_friendly("EXT_SOURCE_MEAN")
